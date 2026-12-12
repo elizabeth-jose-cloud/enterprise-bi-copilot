@@ -6,7 +6,6 @@ Powered by LangGraph + Groq (openai/gpt-oss-120b) + Streamlit
 from __future__ import annotations
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from src.config import GROQ_MODEL, get_groq_api_key
 from src.graph import SPECIALIST_LABELS, build_bi_graph
@@ -49,21 +48,82 @@ def get_compiled_graph():
 
 
 def render_langgraph_topology() -> None:
-    """Render the live compiled LangGraph topology diagram in the sidebar bottom corner."""
+    """Render the LangGraph topology as a self-contained SVG in the sidebar bottom corner."""
     mermaid_code = get_compiled_graph().get_graph().draw_mermaid()
+    svg = """
+    <div style="background:#0F172A;border:1px solid #334155;border-radius:10px;padding:8px;">
+      <svg viewBox="0 0 260 350" width="100%" xmlns="http://www.w3.org/2000/svg"
+           style="font-family:system-ui,-apple-system,sans-serif;">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8"/>
+          </marker>
+          <marker id="arrow-loop" viewBox="0 0 10 10" refX="8" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B"/>
+          </marker>
+        </defs>
+
+        <!-- __start__ -->
+        <rect x="78" y="10" width="104" height="28" rx="14"
+              fill="none" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="130" y="28" text-anchor="middle" fill="#BFDBFE" font-size="11" font-weight="600">__start__</text>
+
+        <!-- Edge: start -> supervisor_planner -->
+        <line x1="130" y1="38" x2="130" y2="62" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <!-- supervisor_planner -->
+        <rect x="35" y="64" width="190" height="36" rx="8"
+              fill="#1E293B" stroke="#3B82F6" stroke-width="1.5"/>
+        <text x="130" y="81" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="600">supervisor_planner</text>
+        <text x="130" y="94" text-anchor="middle" fill="#94A3B8" font-size="9">Triage &amp; plan (strict JSON)</text>
+
+        <!-- Edge: supervisor -> run_specialist (dashed Send) -->
+        <line x1="130" y1="100" x2="130" y2="128" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="138" y="118" fill="#94A3B8" font-size="8.5">Send()</text>
+
+        <!-- run_specialist -->
+        <rect x="28" y="130" width="204" height="44" rx="8"
+              fill="#172554" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="130" y="149" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="600">run_specialist (parallel)</text>
+        <text x="130" y="164" text-anchor="middle" fill="#93C5FD" font-size="8.5">Troubleshoot • Tune • Report • Admin • API</text>
+
+        <!-- Edge: run_specialist -> synthesizer -->
+        <line x1="130" y1="174" x2="130" y2="198" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <!-- synthesizer -->
+        <rect x="45" y="200" width="170" height="36" rx="8"
+              fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+        <text x="130" y="217" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="600">synthesizer</text>
+        <text x="130" y="230" text-anchor="middle" fill="#94A3B8" font-size="9">Merge executive brief</text>
+
+        <!-- Edge: synthesizer -> quality_reviewer -->
+        <line x1="130" y1="236" x2="130" y2="260" stroke="#94A3B8" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <!-- quality_reviewer -->
+        <rect x="38" y="262" width="184" height="36" rx="8"
+              fill="#1E293B" stroke="#F59E0B" stroke-width="1.5"/>
+        <text x="130" y="279" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="600">quality_reviewer</text>
+        <text x="130" y="292" text-anchor="middle" fill="#FCD34D" font-size="9">Maker-Checker (score 1–10)</text>
+
+        <!-- Revision loop: quality_reviewer -> synthesizer -->
+        <path d="M 222 280 L 246 280 L 246 218 L 217 218"
+              fill="none" stroke="#F59E0B" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow-loop)"/>
+        <text x="242" y="252" text-anchor="end" fill="#FCD34D" font-size="8" transform="rotate(-90 242 252)">revise</text>
+
+        <!-- Edge: quality_reviewer -> __end__ -->
+        <line x1="130" y1="298" x2="130" y2="316" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- __end__ -->
+        <rect x="78" y="318" width="104" height="26" rx="13"
+              fill="#312E81" stroke="#818CF8" stroke-width="1.5"/>
+        <text x="130" y="335" text-anchor="middle" fill="#E0E7FF" font-size="11" font-weight="600">__end__</text>
+      </svg>
+    </div>
+    """
     with st.expander("🕸️ View LangGraph Topology", expanded=True):
-        html = f"""
-        <div style="background:#0F172A;border:1px solid #334155;border-radius:8px;padding:10px;text-align:center;">
-          <pre class="mermaid" style="margin:0;color:#F8FAFC;">
-{mermaid_code}
-          </pre>
-        </div>
-        <script type="module">
-          import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
-          mermaid.initialize({{ startOnLoad: true, theme: 'dark', flowchart: {{ useMaxWidth: true }} }});
-        </script>
-        """
-        components.html(html, height=380, scrolling=True)
+        st.markdown(svg, unsafe_allow_html=True)
         with st.popover("View Raw Mermaid"):
             st.code(mermaid_code, language="mermaid")
 
