@@ -1,0 +1,218 @@
+"""
+Enterprise BI & Data Analytics Multi-Agent Command Center
+Powered by LangGraph + Groq (openai/gpt-oss-120b) + Streamlit
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from src.config import GROQ_MODEL, get_groq_api_key
+from src.graph import SPECIALIST_LABELS, build_bi_graph
+
+st.set_page_config(
+    page_title="Enterprise BI Multi-Agent Copilot",
+    page_icon="📊",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+PRESET_SCENARIOS = {
+    "Custom Request": "",
+    "🔥 8 AM Revenue Dashboard Timeout + 429 API + Failed PDF Exports": (
+        "Our Executive Revenue Dashboard is timing out during the 8:00 AM scheduled refresh "
+        "(DM_GWPipeline_Gateway_TimeoutError). Downstream scheduled PDF exports to leadership are "
+        "either arriving with stale data or failing, and our Python automation script triggering "
+        "dataset refreshes via REST API is getting HTTP 429 Too Many Requests. Concurrent users "
+        "are ~140 with 15-minute refresh intervals. Diagnose root causes, tune the SQL/DAX layer, "
+        "fix the REST API script, and recommend admin/SLA guardrails."
+    ),
+    "⚡ Slow Semantic Model & Capacity OOM": (
+        "Finance analysts report that the Global P&L dashboard visuals take 45+ seconds to load and "
+        "occasionally fail with OOM_CAPACITY during month-end close. Queries use SELECT * from a "
+        "900M-row fact table with bi-directional filters. How should we tune the model, isolate "
+        "capacity, and protect month-end reporting SLAs?"
+    ),
+    "🔐 Service Principal 403 Forbidden on REST API Refresh": (
+        "We migrated our CI/CD pipeline to a new Service Principal to trigger dataset refreshes and "
+        "export reports via REST API, but every call returns HTTP 403 Forbidden. Workspace admins "
+        "say permissions were granted. Audit what could be missing in tenant/RBAC settings and "
+        "provide a resilient OAuth2 + async polling Python pattern."
+    ),
+}
+
+
+@st.cache_resource
+def get_compiled_graph():
+    return build_bi_graph()
+
+
+def render_sidebar() -> str:
+    with st.sidebar:
+        st.markdown("## 📊 BI Command Center")
+        st.caption(f"Model: `{GROQ_MODEL}` via Groq")
+
+        if get_groq_api_key():
+            st.success("Groq API Key: Connected", icon="✅")
+        else:
+            st.error("Groq API Key: Missing", icon="🚨")
+            st.info(
+                "Add `GROQ_API_KEY` to `.streamlit/secrets.toml` locally "
+                "or in Streamlit Cloud **App Settings → Secrets**."
+            )
+
+        st.divider()
+        platform = st.selectbox(
+            "BI Platform Context",
+            [
+                "Power BI / Microsoft Fabric",
+                "Tableau Server / Tableau Cloud",
+                "Looker",
+                "Apache Superset",
+                "Multi-Platform Enterprise BI",
+            ],
+        )
+
+        st.divider()
+        st.markdown("### Multi-Agent Architecture")
+        st.markdown(
+            """
+1. **Supervisor Planner** — Triages & decomposes into sub-domains  
+2. **Parallel Specialists** (`Send` fan-out):
+   - 🔍 Troubleshooting
+   - ⚡ Performance Tuning
+   - 📈 Enterprise Reporting
+   - 🛡️ BI Administration
+   - 🔌 REST API Integration
+3. **Executive Synthesizer** — Merges into one remediation brief  
+4. **Maker-Checker Reviewer** — Audits quality & triggers revision if needed
+"""
+        )
+
+        st.divider()
+        scenario_choice = st.selectbox("Load Preset Incident", list(PRESET_SCENARIOS.keys()))
+        if scenario_choice != "Custom Request" and st.button("Load Scenario into Editor", use_container_width=True):
+            st.session_state["request_input"] = PRESET_SCENARIOS[scenario_choice]
+            st.rerun()
+
+    return platform
+
+
+def main() -> None:
+    platform_context = render_sidebar()
+
+    st.title("Enterprise BI & Data Analytics Multi-Agent Copilot")
+    st.markdown(
+        "Automated root-cause triage, SQL/DAX performance tuning, reporting SLA governance, "
+        "RBAC administration, and REST API integration — orchestrated in parallel with **LangGraph** "
+        "and **Groq `openai/gpt-oss-120b`**."
+    )
+
+    if "request_input" not in st.session_state:
+        st.session_state["request_input"] = PRESET_SCENARIOS[
+            "🔥 8 AM Revenue Dashboard Timeout + 429 API + Failed PDF Exports"
+        ]
+
+    request_text = st.text_area(
+        "Describe your BI incident, performance bottleneck, or integration challenge:",
+        key="request_input",
+        height=140,
+        placeholder="e.g., Executive dashboard is timing out during 8 AM refresh and REST API returns 429...",
+    )
+
+    col_run, col_clear = st.columns([3, 1])
+    with col_run:
+        run_clicked = st.button("🚀 Run Multi-Agent Investigation", type="primary", use_container_width=True)
+    with col_clear:
+        if st.button("Clear", use_container_width=True):
+            st.session_state["request_input"] = ""
+            st.session_state.pop("last_result", None)
+            st.rerun()
+
+    if run_clicked:
+        if not request_text.strip():
+            st.warning("Please enter a BI incident or architecture request first.")
+            return
+        if not get_groq_api_key():
+            st.error("Missing `GROQ_API_KEY`. Configure `.streamlit/secrets.toml` or Streamlit Cloud Secrets.")
+            return
+
+        graph = get_compiled_graph()
+        initial_state = {
+            "request": request_text.strip(),
+            "platform_context": platform_context,
+            "incident_title": "",
+            "severity": "Medium",
+            "triage_summary": "",
+            "tasks": [],
+            "specialist_results": [],
+            "draft_brief": "",
+            "review_approved": False,
+            "review_score": 0,
+            "review_critique": "",
+            "revision_count": 0,
+        }
+
+        with st.status("Running Supervisor → Parallel Specialists → Synthesizer → Maker-Checker...", expanded=True) as status:
+            st.write("🧠 **Supervisor Planner** analyzing sub-domains and dispatching specialists...")
+            result = graph.invoke(initial_state)
+            dispatched_names = ", ".join(
+                SPECIALIST_LABELS.get(t["specialist"], t["specialist"]) for t in result.get("tasks", [])
+            )
+            st.write(f"⚡ **Parallel Specialists completed:** {dispatched_names}")
+            st.write(
+                f"🔍 **Maker-Checker Review:** Score {result.get('review_score', 0)}/10 "
+                f"({'Approved' if result.get('review_approved') else 'Revised'})"
+            )
+            status.update(label="Multi-Agent Investigation Complete!", state="complete", expanded=False)
+
+        st.session_state["last_result"] = result
+
+    result = st.session_state.get("last_result")
+    if result:
+        st.divider()
+        st.subheader(f"📋 {result.get('incident_title', 'BI Investigation Brief')}")
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Severity", result.get("severity", "N/A"))
+        m2.metric("Specialists Dispatched", len(result.get("tasks", [])))
+        m3.metric("Maker-Checker Score", f"{result.get('review_score', 0)} / 10")
+        m4.metric("Review Passes", result.get("revision_count", 1))
+
+        tab_brief, tab_specialists, tab_audit = st.tabs(
+            ["📄 Executive Remediation Brief", "🤖 Parallel Specialist Reports", "🧭 Supervisor & Maker-Checker Audit"]
+        )
+
+        with tab_brief:
+            brief_md = result.get("draft_brief", "")
+            st.markdown(brief_md)
+            st.download_button(
+                label="⬇️ Download Brief as Markdown",
+                data=brief_md,
+                file_name="bi_remediation_brief.md",
+                mime="text/markdown",
+            )
+
+        with tab_specialists:
+            for item in result.get("specialist_results", []):
+                with st.expander(f"{item['label']} — completed in {item['elapsed_sec']}s", expanded=True):
+                    st.caption(f"**Assigned Sub-Task:** {item['sub_task']}")
+                    st.markdown(item["output"])
+
+        with tab_audit:
+            st.markdown("#### Supervisor Triage Strategy")
+            st.info(result.get("triage_summary", ""))
+            for t in result.get("tasks", []):
+                st.markdown(
+                    f"- **{SPECIALIST_LABELS.get(t['specialist'], t['specialist'])}**: {t['sub_task']} "
+                    f"*(Rationale: {t['rationale']})*"
+                )
+
+            st.markdown("#### Maker-Checker Quality Review")
+            badge = "✅ Approved" if result.get("review_approved") else "🔁 Revised"
+            st.markdown(f"**Status:** {badge} | **Score:** {result.get('review_score', 0)}/10")
+            st.write(result.get("review_critique", ""))
+
+
+if __name__ == "__main__":
+    main()
