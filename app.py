@@ -49,40 +49,23 @@ def get_compiled_graph():
 
 
 def render_langgraph_topology() -> None:
-    """Render the live compiled LangGraph topology using Mermaid.js."""
+    """Render the live compiled LangGraph topology diagram in the sidebar bottom corner."""
     mermaid_code = get_compiled_graph().get_graph().draw_mermaid()
-    with st.expander("🕸️ View LangGraph Topology", expanded=False):
-        col_graph, col_info = st.columns([2, 1])
-        with col_graph:
-            html = f"""
-            <div style="background:#0F172A;border:1px solid #334155;border-radius:10px;padding:16px;text-align:center;">
-              <pre class="mermaid" style="margin:0;color:#F8FAFC;">
+    with st.expander("🕸️ View LangGraph Topology", expanded=True):
+        html = f"""
+        <div style="background:#0F172A;border:1px solid #334155;border-radius:8px;padding:10px;text-align:center;">
+          <pre class="mermaid" style="margin:0;color:#F8FAFC;">
 {mermaid_code}
-              </pre>
-            </div>
-            <script type="module">
-              import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
-              mermaid.initialize({{ startOnLoad: true, theme: 'dark' }});
-            </script>
-            """
-            components.html(html, height=430, scrolling=True)
-        with col_info:
-            st.markdown("#### Execution Flow")
-            st.markdown(
-                """
-- **`supervisor_planner`**: Triages incident & selects 1–5 specialists.
-- **`run_specialist`** *(parallel `Send()`)*: Runs only the selected domain agents concurrently:
-  - Troubleshooting
-  - Performance Tuning
-  - Enterprise Reporting
-  - BI Administration
-  - REST API Integration
-- **`synthesizer`**: Merges findings into one executive brief.
-- **`quality_reviewer`**: Maker-Checker audit (`1–10`); loops back to `synthesizer` once if gaps are found.
-"""
-            )
-            with st.popover("View Raw Mermaid"):
-                st.code(mermaid_code, language="mermaid")
+          </pre>
+        </div>
+        <script type="module">
+          import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+          mermaid.initialize({{ startOnLoad: true, theme: 'dark', flowchart: {{ useMaxWidth: true }} }});
+        </script>
+        """
+        components.html(html, height=380, scrolling=True)
+        with st.popover("View Raw Mermaid"):
+            st.code(mermaid_code, language="mermaid")
 
 
 def render_sidebar() -> str:
@@ -133,6 +116,9 @@ def render_sidebar() -> str:
             st.session_state["request_input"] = PRESET_SCENARIOS[scenario_choice]
             st.rerun()
 
+        st.divider()
+        render_langgraph_topology()
+
     return platform
 
 
@@ -145,8 +131,6 @@ def main() -> None:
         "RBAC administration, and REST API integration — orchestrated in parallel with **LangGraph** "
         "and **Groq `openai/gpt-oss-120b`**."
     )
-
-    render_langgraph_topology()
 
     if "request_input" not in st.session_state:
         st.session_state["request_input"] = PRESET_SCENARIOS[
